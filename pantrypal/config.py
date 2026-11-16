@@ -20,6 +20,16 @@ set_tracing_disabled(True)
 
 REQUIRED = ["AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_DEPLOYMENT"]
 
+_clients: list[AsyncAzureOpenAI] = []
+
+
+async def close_clients() -> None:
+    """Close every client get_model() opened. Call this before asyncio.run() returns;
+    otherwise Windows prints "RuntimeError: Event loop is closed" on exit, because the
+    HTTP connections are cleaned up after the event loop has already shut down."""
+    while _clients:
+        await _clients.pop().close()
+
 
 def get_model() -> OpenAIChatCompletionsModel:
     missing = [name for name in REQUIRED if not os.getenv(name)]
@@ -36,6 +46,7 @@ def get_model() -> OpenAIChatCompletionsModel:
         # Most APIM gateways accept the subscription key in this header.
         default_headers={"Ocp-Apim-Subscription-Key": key},
     )
+    _clients.append(client)
     return OpenAIChatCompletionsModel(
         model=os.environ["AZURE_OPENAI_DEPLOYMENT"],
         openai_client=client,

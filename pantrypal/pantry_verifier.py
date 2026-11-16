@@ -1,4 +1,4 @@
-"""Pantry Verifier agent (starter version): the evaluator in the
+"""Pantry Verifier agent: the evaluator in the
 evaluator-optimizer loop. Checks a RecipePlan against the pantry and the
 user's request and returns a pass/fail verdict with concrete issues.
 """
@@ -23,22 +23,28 @@ class Verdict(BaseModel):
 
 
 @function_tool
-def check_ingredients(ingredients: list[Ingredient]) -> str:
-    """Check every ingredient against the pantry: missing items, wrong units, not enough on hand.
+def check_recipe(recipe_name: str, servings: int, ingredients: list[Ingredient]) -> str:
+    """Run every code check on a proposed recipe and return the problems found:
+    - pantry_problems: missing items, wrong units, not enough on hand;
+    - portion_problems: amounts that do not match the recipe book scaled to servings;
+    - preference_problems: the recipe contains something the user avoids.
     Water, salt and black pepper are assumed staples and are skipped.
 
     Args:
+        recipe_name: The recipe's name, exactly as the planner gave it.
+        servings: The recipe's servings, exactly as the planner gave it.
         ingredients: The recipe's ingredient list, exactly as the planner gave it.
     """
-    return json.dumps(recipe_book.check_against_pantry([i.model_dump() for i in ingredients]))
+    return json.dumps(recipe_book.check_recipe(
+        recipe_name, servings, [i.model_dump() for i in ingredients]))
 
 
 INSTRUCTIONS = """
 You are the Pantry Verifier for PantryPal: a careful evaluator. You receive the user's
 request and a proposed recipe.
 
-Always call check_ingredients with the recipe's ingredients. Then fail the recipe if:
-- check_ingredients reports any problem (missing item, wrong unit, not enough on hand);
+Always call check_recipe with the recipe's name, servings and ingredients. Then fail the recipe if:
+- check_recipe reports any problem (pantry, portion or preference); copy each one into issues;
 - the servings do not match what the user asked for (default 2 if they did not say);
 - the recipe ignores something the user said they want or want to avoid;
 - the recipe has no name, no ingredients, or no steps.
@@ -52,7 +58,7 @@ def build_pantry_verifier(model) -> Agent:
     return Agent(
         name="Pantry Verifier",
         instructions=INSTRUCTIONS,
-        tools=[read_pantry, check_ingredients],
+        tools=[read_pantry, check_recipe],
         output_type=Verdict,
         model=model,
         model_settings=ModelSettings(temperature=0),

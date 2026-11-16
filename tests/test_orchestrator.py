@@ -159,3 +159,14 @@ def test_cookable_recipes_with_demo_pantry():
     assert recipe_book.cookable_recipes(2) == [
         "Cheesy Scrambled Eggs", "Garlic Butter Chicken and Rice",
         "Cheesy Baked Chicken with Tomato Sauce", "Creamy Cheddar Rice"]
+
+
+def test_offline_demo_runs_end_to_end(capsys):
+    import demo_offline
+    asyncio.run(demo_offline.main())
+    out = capsys.readouterr().out
+    assert "[handoff] Kitchen Coordinator -> Recipe Planner" in out
+    assert "spaghetti noodles: not in the pantry" in out
+    assert "plan says 5" in out
+    assert "Approve this change? (y/n): n" in out
+    assert "user avoids dairy" in out

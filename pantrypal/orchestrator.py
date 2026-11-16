@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from agents import Agent, Runner
+from agents import Agent, RunHooks, Runner
 
 from .kitchen_coordinator import build_kitchen_coordinator
 from .pantry_keeper import build_pantry_keeper
@@ -55,18 +55,25 @@ class TurnResult:
 class PantryPal:
     """Holds the four agents and the conversation history for one session."""
 
-    def __init__(self, model, approve: Callable[[str, dict], bool] = ask_in_terminal):
+    def __init__(self, model, approve: Callable[[str, dict], bool] = ask_in_terminal,
+                 hooks: RunHooks | None = None):
         self.pantry_keeper = build_pantry_keeper(model)
         self.recipe_planner = build_recipe_planner(model)
         self.verifier = build_pantry_verifier(model)
         self.coordinator = build_kitchen_coordinator(
             model, self.pantry_keeper, self.recipe_planner)
         self.approve = approve
+        self.hooks = hooks  # e.g. trace.TraceHooks to print agents, handoffs and tool calls
         self.history: list = []
+
+    def _note(self, text: str) -> None:
+        if hasattr(self.hooks, "note"):
+            self.hooks.note(text)
 
     async def handle(self, user_message: str) -> TurnResult:
         user_item = {"role": "user", "content": user_message}
-        result = await run_with_approvals(self.coordinator, self.history + [user_item], self.approve)
+        result = await run_with_approvals(self.coordinator, self.history + [user_item],
+                                          self.approve, self.hooks)
 
         route = self._route_of(result.last_agent)
         if route != ROUTE_RECIPE:
@@ -91,20 +98,28 @@ class PantryPal:
         attempts: list[Attempt] = []
         for revision in range(MAX_REVISIONS + 1):
             if not plan.recipe_name:
+                self._note("planner found no recipe; nothing to verify")
                 attempts.append(Attempt(plan, None))  # nothing to verify
                 break
 
+            self._note(f"draft {revision + 1} ({plan.recipe_name}) -> Pantry Verifier")
             verdict = await self._verify(request, plan)
             attempts.append(Attempt(plan, verdict))
-            if verdict.passed or revision == MAX_REVISIONS:
+            self._note(f"verdict: {'PASS' if verdict.passed else 'FAIL'}"
+                       + "".join(f"\n      - {i}" for i in verdict.issues))
+            if verdict.passed:
                 break
+            if revision == MAX_REVISIONS:
+                self._note(f"revision cap ({MAX_REVISIONS}) reached; returning recipe with issues flagged")
+                break
+            self._note(f"issues -> Recipe Planner for revision {revision + 1} of {MAX_REVISIONS}")
             plan = await self._revise(request, plan, verdict)
         return attempts
 
     async def _verify(self, request: str, plan: RecipePlan) -> Verdict:
         prompt = (f"User request: {request}\n\n"
                   f"Proposed recipe (JSON):\n{plan.model_dump_json(indent=2)}")
-        result = await Runner.run(self.verifier, prompt)
+        result = await Runner.run(self.verifier, prompt, hooks=self.hooks)
         return result.final_output_as(Verdict)
 
     async def _revise(self, request: str, plan: RecipePlan, verdict: Verdict) -> RecipePlan:
@@ -113,7 +128,7 @@ class PantryPal:
                   "The Pantry Verifier rejected it for these reasons:\n"
                   + "\n".join(f"- {issue}" for issue in verdict.issues)
                   + "\n\nReturn a corrected recipe that fixes every issue.")
-        result = await run_with_approvals(self.recipe_planner, prompt, self.approve)
+        result = await run_with_approvals(self.recipe_planner, prompt, self.approve, self.hooks)
         return result.final_output_as(RecipePlan)
 
 
@@ -133,4 +148,6 @@ def format_recipe_reply(attempts: list[Attempt]) -> str:
         lines += ["", f"Heads up: this still didn't pass the pantry check after "
                       f"{MAX_REVISIONS} revisions:"]
         lines += [f"- {issue}" for issue in final.verdict.issues]
+        lines += ["", "Want me to suggest a different recipe, or add the missing items "
+                      "to your grocery list?"]
     return "\n".join(lines)

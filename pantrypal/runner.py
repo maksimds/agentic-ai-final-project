@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Callable
 
-from agents import Agent, Runner
+from agents import Agent, RunHooks, Runner
 
 
 def ask_in_terminal(tool_name: str, arguments: dict) -> bool:
@@ -14,11 +14,12 @@ def ask_in_terminal(tool_name: str, arguments: dict) -> bool:
 
 
 async def run_with_approvals(agent: Agent, run_input,
-                             approve: Callable[[str, dict], bool] = ask_in_terminal):
+                             approve: Callable[[str, dict], bool] = ask_in_terminal,
+                             hooks: RunHooks | None = None):
     """Run an agent to completion, asking `approve` about every tool call that
     needs human approval. Works across handoffs: the run resumes with whichever
     agent was active when it paused."""
-    result = await Runner.run(agent, run_input)
+    result = await Runner.run(agent, run_input, hooks=hooks)
 
     while result.interruptions:
         state = result.to_state()
@@ -28,7 +29,7 @@ async def run_with_approvals(agent: Agent, run_input,
                 state.approve(item)
             else:
                 state.reject(item)
-        result = await Runner.run(agent, state)
+        result = await Runner.run(agent, state, hooks=hooks)
 
     return result
 

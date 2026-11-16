@@ -1,7 +1,7 @@
 # PantryPal
 
 A multi-agent pantry assistant built with the OpenAI Agents SDK on Azure OpenAI via APIM.
-It tracks what is in your kitchen, builds grocery lists, and (soon) suggests recipes that
+It tracks what is in your kitchen, builds grocery lists, and suggests recipes that
 only use what you have.
 
 ## Agents
@@ -9,9 +9,9 @@ only use what you have.
 | Agent | Role | Status |
 |---|---|---|
 | Pantry Keeper | Inventory manager; the only agent that can change pantry data | **Working** |
-| Kitchen Coordinator | Routes user requests to the right agent (SDK handoffs) | **Working (first version)** |
-| Recipe Planner | Suggests recipes from pantry contents, scaled to servings | Starter version (no `get_preferences` yet) |
-| Pantry Verifier | Checks each recipe against the pantry (evaluator-optimizer loop) | Starter version |
+| Kitchen Coordinator | Routes user requests to the right agent (SDK handoffs) | **Working** |
+| Recipe Planner | Suggests recipes from the recipe book, scaled to servings; remembers dietary preferences | **Working** |
+| Pantry Verifier | Checks each recipe for missing items, portions and preferences (evaluator-optimizer loop) | **Working** |
 
 ## Setup
 
@@ -26,10 +26,22 @@ cp .env.example .env             # then fill in your Azure / APIM values
 
 `.env` is in `.gitignore`. Never commit keys. No native OpenAI key is used anywhere.
 
+## Reproducible demo without Azure
+
+```bash
+python demo_offline.py
+```
+
+A scripted stand-in replaces the model so the run is identical every time; the agents, SDK
+handoffs, orchestrator loop, approval pause, tools, files and verifier checks are the real code.
+It shows: a recipe rejected for a missing ingredient and revised; an inventory change
+rejected then approved; a recipe rejected for an unreasonable portion; a dietary preference
+saved, then enforced in a second session that starts with empty chat history.
+
 ## Run the full system (orchestrator)
 
 ```bash
-python run_pantrypal.py --reset --trace              # interactive, shows routing + verifier drafts
+python run_pantrypal.py --reset --trace              # interactive; prints agents, handoffs, tool calls, verdicts
 python run_pantrypal.py "What can I make for dinner?"
 ```
 
@@ -42,6 +54,24 @@ How a turn flows (`pantrypal/orchestrator.py`):
 3. **Evaluator-optimizer.** When the Recipe Planner answers, code (not a prompt) sends its
    structured `RecipePlan` to the Pantry Verifier. A fail sends the issues back to the planner,
    at most `MAX_REVISIONS = 2` times. Only the final answer is kept in the chat history.
+
+## Guardrails and memory
+
+| Guardrail | Failure it catches | Where |
+|---|---|---|
+| Human approval | Inventory changed without the user saying yes | `update_pantry` has `needs_approval=True`; `runner.run_with_approvals` |
+| Pantry check | Recipe uses an ingredient that is missing or short | `recipe_book.check_against_pantry` |
+| Portion check | Amounts that don't match the recipe book scaled to servings (e.g. 5 lb chicken for 2) | `recipe_book.check_portions` |
+| Preference check | Recipe contains something the user avoids | `recipe_book.check_preferences` |
+| Revision cap | Endless planner/verifier loop | `MAX_REVISIONS = 2` in `orchestrator.py` |
+
+The three recipe checks run in code through the verifier's `check_recipe` tool.
+
+| Memory | Scope | Persists? |
+|---|---|---|
+| Conversation history | Held by the orchestrator, passed to the Coordinator each turn and on to the agent it hands off to. Verifier never sees it; drafts and verdicts are kept out of it | Session only |
+| Pantry (`data/pantry.json`) | Shared by all agents; only the Pantry Keeper writes | Yes |
+| Dietary preferences (`data/preferences.json`) | Recipe Planner reads/writes; Verifier reads via `check_recipe` | Yes, until changed |
 
 Recipes come from `data/recipes.json`, transcribed from `notes/notes.pdf`. The "is it in the
 pantry?" check (`recipe_book.check_against_pantry`) is plain code the verifier calls as a tool.
@@ -69,8 +99,8 @@ Results depend on today's date (shelf-life checks). Set `PANTRY_TODAY=2026-11-03
 
 ## Tests
 
-The tests run without Azure. They cover the pantry logic and the approval guardrail
-(through the real SDK runner, with a scripted stand-in model).
+The tests run without Azure. They cover the pantry logic, every guardrail, preference
+memory, the orchestrator's routing and revision loop, and the offline demo.
 
 ```bash
 python -m pytest -q
@@ -83,7 +113,9 @@ pantrypal/
   config.py          Azure OpenAI / APIM client (reads .env)
   pantry_store.py    pantry data logic (JSON file, persists between sessions)
   pantry_keeper.py   Pantry Keeper agent and its 4 tools
-  recipe_book.py     recipe data, scaling, and the pantry check (plain Python)
+  recipe_book.py     recipe data, scaling, and the pantry/portion/preference checks (plain Python)
+  preferences.py     dietary preferences (JSON file, persists between sessions)
+  trace.py           --trace output: agents, handoffs, tool calls
   recipe_planner.py  Recipe Planner agent (structured RecipePlan output)
   pantry_verifier.py Pantry Verifier agent (structured Verdict output)
   kitchen_coordinator.py  Kitchen Coordinator agent (router, handoffs only)
@@ -93,5 +125,6 @@ data/pantry_seed.json  demo pantry
 data/recipes.json      recipe book (from notes/notes.pdf)
 run_pantrypal.py       full-system command-line entry point
 run_pantry_keeper.py   Pantry Keeper-only entry point
+demo_offline.py        reproducible scripted run, no Azure needed
 tests/
 ```

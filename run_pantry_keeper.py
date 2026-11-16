@@ -11,7 +11,7 @@ import asyncio
 import sys
 
 from pantrypal import pantry_store
-from pantrypal.config import get_model
+from pantrypal.config import close_clients, get_model
 from pantrypal.pantry_keeper import build_pantry_keeper
 from pantrypal.runner import run_turn
 
@@ -23,6 +23,13 @@ async def main(args: list[str]) -> None:
         args = [a for a in args if a != "--reset"]
 
     agent = build_pantry_keeper(get_model())
+    try:
+        await chat(agent, args)
+    finally:
+        await close_clients()
+
+
+async def chat(agent, args: list[str]) -> None:
     history: list = []
 
     if args:
