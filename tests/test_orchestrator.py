@@ -115,7 +115,8 @@ def test_failed_recipe_is_revised_until_it_passes():
     assert [a.plan.recipe_name for a in turn.attempts] == [
         "Chicken Quesadillas", "Peanut Butter and Jelly Sandwich"]
     assert [a.verdict.passed for a in turn.attempts] == [False, True]
-    assert turn.reply.startswith("**Peanut Butter and Jelly Sandwich**")
+    assert turn.reply.startswith("I couldn't use Chicken Quesadillas: tortillas")
+    assert "**Peanut Butter and Jelly Sandwich**" in turn.reply
     assert "Heads up" not in turn.reply
     # only the final answer goes into shared history, not drafts or verdicts
     assert app.history[-1] == {"role": "assistant", "content": turn.reply}

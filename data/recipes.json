@@ -22,7 +22,7 @@
     {
       "name": "Peanut Butter and Jelly Sandwich",
       "servings": 2,
-      "contains": ["wheat"],
+      "contains": ["wheat", "nuts"],
       "ingredients": [
         {"item": "bread", "quantity": 4, "unit": "slice"},
         {"item": "peanut butter", "quantity": 2, "unit": "oz"},

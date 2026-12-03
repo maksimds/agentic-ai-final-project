@@ -115,6 +115,10 @@ def check_portions(recipe_name: str, servings: int, ingredients: list[dict]) -> 
     return problems
 
 
+# Other words a user (or the model) may save for a "contains" tag.
+TAG_ALIASES = {"nut": "nuts", "peanut": "nuts", "peanuts": "nuts"}
+
+
 def check_preferences(recipe_name: str, ingredients: list[dict]) -> list[str]:
     """Flag a recipe that contains something the user saved as 'avoid'."""
     avoid = preferences.load_preferences()["avoid"]
@@ -126,7 +130,7 @@ def check_preferences(recipe_name: str, ingredients: list[dict]) -> list[str]:
         tags = set()
     items = {i["item"].strip().lower() for i in ingredients}
     return [f"user avoids {a}, and {recipe_name} contains it" for a in avoid
-            if a in tags or a in items]
+            if TAG_ALIASES.get(a, a) in tags or a in items]
 
 
 def check_recipe(recipe_name: str, servings: int, ingredients: list[dict]) -> dict:

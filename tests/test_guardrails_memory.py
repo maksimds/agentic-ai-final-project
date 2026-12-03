@@ -76,3 +76,11 @@ def test_preferences_persist_across_sessions_and_block_recipes():
     assert out["preference_problems"] == ["user avoids dairy, and Chicken Quesadillas contains it"]
     preferences.update_preferences(stop_avoiding=["dairy"])
     assert recipe_book.check_recipe(QUESADILLAS, 2, _ings(QUESADILLAS))["all_ok"]
+
+
+@pytest.mark.parametrize("word", ["nuts", "peanuts", "Peanut"])
+def test_peanut_allergy_rejects_pbj(word):
+    preferences.update_preferences(avoid=[word])
+    problems = recipe_book.check_preferences("Peanut Butter and Jelly Sandwich", [])
+    assert len(problems) == 1
+    assert recipe_book.check_preferences("Chicken Quesadillas", []) == []
