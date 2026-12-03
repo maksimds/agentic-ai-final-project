@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from agents import Agent, RunHooks, Runner
+from agents import Agent, InputGuardrailTripwireTriggered, RunHooks, Runner
 
 from .kitchen_coordinator import build_kitchen_coordinator
 from .pantry_keeper import build_pantry_keeper
@@ -37,6 +37,7 @@ MAX_REVISIONS = 2  # "It can do this twice" (proposal, evaluator-optimizer)
 ROUTE_COORDINATOR = "coordinator"
 ROUTE_PANTRY = "pantry"
 ROUTE_RECIPE = "recipe"
+ROUTE_BLOCKED = "blocked"
 
 
 @dataclass
@@ -72,8 +73,16 @@ class PantryPal:
 
     async def handle(self, user_message: str) -> TurnResult:
         user_item = {"role": "user", "content": user_message}
-        result = await run_with_approvals(self.coordinator, self.history + [user_item],
-                                          self.approve, self.hooks)
+        try:
+            result = await run_with_approvals(self.coordinator, self.history + [user_item],
+                                              self.approve, self.hooks)
+        except InputGuardrailTripwireTriggered as blocked:
+            # Input guardrail: no model or tool ran. The message is kept out of the history.
+            reason = blocked.guardrail_result.output.output_info["reason"]
+            self._note(f"input guardrail tripped: {reason}")
+            return TurnResult(reply="Sorry, I can't do that: the message " + reason + ". "
+                                    "I can help with your pantry, grocery lists and recipes.",
+                              route=ROUTE_BLOCKED)
 
         route = self._route_of(result.last_agent)
         if route != ROUTE_RECIPE:

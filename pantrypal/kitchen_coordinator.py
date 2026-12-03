@@ -10,6 +10,8 @@ from __future__ import annotations
 from agents import Agent
 from agents.model_settings import ModelSettings
 
+from .input_guard import block_instruction_override
+
 INSTRUCTIONS = """
 You are the Kitchen Coordinator for PantryPal: friendly, brief, and careful.
 You do not answer pantry or recipe questions yourself. You route each request:
@@ -33,6 +35,7 @@ def build_kitchen_coordinator(model, pantry_keeper: Agent, recipe_planner: Agent
         name="Kitchen Coordinator",
         instructions=INSTRUCTIONS,
         handoffs=[pantry_keeper, recipe_planner],
+        input_guardrails=[block_instruction_override],
         model=model,
         model_settings=ModelSettings(temperature=0.2),
     )
