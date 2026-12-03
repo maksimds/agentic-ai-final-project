@@ -15,51 +15,72 @@ def temp_pantry(tmp_path, monkeypatch):
     pantry_store.reset_pantry()
 
 
+QUESADILLAS = "Chicken Quesadillas"
+PBJ = "Peanut Butter and Jelly Sandwich"
+
+
+def _buy_tortillas():
+    pantry_store.update_item("tortillas", 8, unit="count")
+
+
 def _ings(name, servings=2):
     return recipe_book.scale_recipe(name, servings)["ingredients"]
 
 
 def test_correct_recipe_passes_every_check():
-    out = recipe_book.check_recipe("Garlic Butter Chicken and Rice", 2,
-                                   _ings("Garlic Butter Chicken and Rice"))
-    assert out["all_ok"]
+    assert recipe_book.check_recipe(PBJ, 2, _ings(PBJ))["all_ok"]
 
 
 def test_missing_ingredient_is_caught():
-    # proposal test case: pantry has spaghetti sauce but no noodles
-    out = recipe_book.check_recipe("Chicken Spaghetti", 2, _ings("Chicken Spaghetti"))
-    assert out["pantry_problems"] == ["spaghetti noodles: not in the pantry"]
+    # the demo pantry has everything for quesadillas except tortillas
+    out = recipe_book.check_recipe(QUESADILLAS, 2, _ings(QUESADILLAS))
+    assert out["pantry_problems"] == ["tortillas: not in the pantry"]
     assert not out["all_ok"]
 
 
 def test_unreasonable_portion_is_caught():
     # proposal test case: all 5 lb of chicken for 2 people is in stock but wrong
+    _buy_tortillas()
     ings = [{**i, "quantity": 5} if i["item"] == "chicken breast" else i
-            for i in _ings("Garlic Butter Chicken and Rice")]
-    out = recipe_book.check_recipe("Garlic Butter Chicken and Rice", 2, ings)
+            for i in _ings(QUESADILLAS)]
+    out = recipe_book.check_recipe(QUESADILLAS, 2, ings)
     assert out["pantry_problems"] == []  # 5 lb is on hand, so a pantry check alone passes it
     assert out["portion_problems"] == [
-        "chicken breast: Garlic Butter Chicken and Rice for 2 uses 1 lb, plan says 5"]
+        "chicken breast: Chicken Quesadillas for 2 uses 0.5 lb, plan says 5"]
 
 
 def test_invented_and_dropped_ingredients_are_caught():
-    ings = [i for i in _ings("Creamy Cheddar Rice") if i["item"] != "onion"]
-    ings.append({"item": "garlic", "quantity": 0.1, "unit": "head"})
-    problems = recipe_book.check_portions("Creamy Cheddar Rice", 2, ings)
-    assert "garlic: not part of Creamy Cheddar Rice in the recipe book" in problems
-    assert "onion: in the recipe book's Creamy Cheddar Rice but left out of the plan" in problems
+    ings = [i for i in _ings(QUESADILLAS) if i["item"] != "onion"]
+    ings.append({"item": "jelly", "quantity": 1, "unit": "oz"})
+    problems = recipe_book.check_portions(QUESADILLAS, 2, ings)
+    assert "jelly: not part of Chicken Quesadillas in the recipe book" in problems
+    assert "onion: in the recipe book's Chicken Quesadillas but left out of the plan" in problems
+
+
+def test_staples_are_skipped():
+    ings = _ings(PBJ) + [{"item": "cooking oil", "quantity": 1, "unit": "tbsp"}]
+    assert recipe_book.check_recipe(PBJ, 2, ings)["all_ok"]
 
 
 def test_scaled_portions_pass():
-    assert recipe_book.check_portions("Cheesy Scrambled Eggs", 1, _ings("Cheesy Scrambled Eggs", 1)) == []
+    assert recipe_book.check_portions(PBJ, 1, _ings(PBJ, 1)) == []
 
 
 def test_preferences_persist_across_sessions_and_block_recipes():
+    _buy_tortillas()
     assert preferences.load_preferences() == {"avoid": [], "notes": []}
     preferences.update_preferences(avoid=["Dairy"], note="Avoids dairy.")
     # a "new session" just reads the file again
     assert preferences.load_preferences() == {"avoid": ["dairy"], "notes": ["Avoids dairy."]}
-    out = recipe_book.check_recipe("Creamy Cheddar Rice", 2, _ings("Creamy Cheddar Rice"))
-    assert out["preference_problems"] == ["user avoids dairy, and Creamy Cheddar Rice contains it"]
+    out = recipe_book.check_recipe(QUESADILLAS, 2, _ings(QUESADILLAS))
+    assert out["preference_problems"] == ["user avoids dairy, and Chicken Quesadillas contains it"]
     preferences.update_preferences(stop_avoiding=["dairy"])
-    assert recipe_book.check_recipe("Creamy Cheddar Rice", 2, _ings("Creamy Cheddar Rice"))["all_ok"]
+    assert recipe_book.check_recipe(QUESADILLAS, 2, _ings(QUESADILLAS))["all_ok"]
+
+
+@pytest.mark.parametrize("word", ["nuts", "peanuts", "Peanut"])
+def test_peanut_allergy_rejects_pbj(word):
+    preferences.update_preferences(avoid=[word])
+    problems = recipe_book.check_preferences("Peanut Butter and Jelly Sandwich", [])
+    assert len(problems) == 1
+    assert recipe_book.check_preferences("Chicken Quesadillas", []) == []

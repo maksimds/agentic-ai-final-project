@@ -1,9 +1,9 @@
 """Recipe book and deterministic recipe checks. Plain Python, no LLM involved.
 
-The recipes in data/recipes.json are transcribed from notes/notes.pdf, which
+The recipes in data/recipes.json are listed in notes/notes.md, which
 are the only recipes the Recipe Planner may use. The checks here back the
 Recipe Planner's scale_portions tool and the Pantry Verifier's
-check_ingredients tool, so "is this in the pantry?" is answered by code,
+check_recipe tool, so "is this in the pantry?" is answered by code,
 not by the model's memory.
 """
 
@@ -24,7 +24,7 @@ def _book() -> dict:
 
 
 def staples() -> list[str]:
-    """Ingredients assumed on hand and not tracked in the pantry (water, salt, pepper)."""
+    """Ingredients assumed on hand and not tracked in the pantry (see data/recipes.json)."""
     return _book()["staples"]
 
 
@@ -115,6 +115,10 @@ def check_portions(recipe_name: str, servings: int, ingredients: list[dict]) -> 
     return problems
 
 
+# Other words a user (or the model) may save for a "contains" tag.
+TAG_ALIASES = {"nut": "nuts", "peanut": "nuts", "peanuts": "nuts"}
+
+
 def check_preferences(recipe_name: str, ingredients: list[dict]) -> list[str]:
     """Flag a recipe that contains something the user saved as 'avoid'."""
     avoid = preferences.load_preferences()["avoid"]
@@ -126,7 +130,7 @@ def check_preferences(recipe_name: str, ingredients: list[dict]) -> list[str]:
         tags = set()
     items = {i["item"].strip().lower() for i in ingredients}
     return [f"user avoids {a}, and {recipe_name} contains it" for a in avoid
-            if a in tags or a in items]
+            if TAG_ALIASES.get(a, a) in tags or a in items]
 
 
 def check_recipe(recipe_name: str, servings: int, ingredients: list[dict]) -> dict:

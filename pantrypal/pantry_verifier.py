@@ -28,7 +28,7 @@ def check_recipe(recipe_name: str, servings: int, ingredients: list[Ingredient])
     - pantry_problems: missing items, wrong units, not enough on hand;
     - portion_problems: amounts that do not match the recipe book scaled to servings;
     - preference_problems: the recipe contains something the user avoids.
-    Water, salt and black pepper are assumed staples and are skipped.
+    Water, salt, pepper and cooking oil are assumed staples and are skipped.
 
     Args:
         recipe_name: The recipe's name, exactly as the planner gave it.
@@ -46,8 +46,12 @@ request and a proposed recipe.
 Always call check_recipe with the recipe's name, servings and ingredients. Then fail the recipe if:
 - check_recipe reports any problem (pantry, portion or preference); copy each one into issues;
 - the servings do not match what the user asked for (default 2 if they did not say);
-- the recipe ignores something the user said they want or want to avoid;
+- the recipe ignores something the user wants to avoid;
 - the recipe has no name, no ingredients, or no steps.
+
+If an earlier draft of the requested dish was rejected for missing ingredients or the
+user's preferences, never fail a substitute just for being a different dish, and do not
+require it to explain the swap (the app tells the user). Apply all the other rules.
 
 Otherwise pass it. List each issue in a way the planner can act on.
 You never change the pantry and never rewrite the recipe yourself.

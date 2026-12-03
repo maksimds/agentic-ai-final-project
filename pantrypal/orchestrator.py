@@ -112,7 +112,7 @@ class PantryPal:
                 break
 
             self._note(f"draft {revision + 1} ({plan.recipe_name}) -> Pantry Verifier")
-            verdict = await self._verify(request, plan)
+            verdict = await self._verify(request, plan, attempts)
             attempts.append(Attempt(plan, verdict))
             self._note(f"verdict: {'PASS' if verdict.passed else 'FAIL'}"
                        + "".join(f"\n      - {i}" for i in verdict.issues))
@@ -125,9 +125,13 @@ class PantryPal:
             plan = await self._revise(request, plan, verdict)
         return attempts
 
-    async def _verify(self, request: str, plan: RecipePlan) -> Verdict:
+    async def _verify(self, request: str, plan: RecipePlan,
+                      earlier: list[Attempt]) -> Verdict:
         prompt = (f"User request: {request}\n\n"
                   f"Proposed recipe (JSON):\n{plan.model_dump_json(indent=2)}")
+        if earlier:
+            prompt += "\n\nEarlier drafts that were rejected:\n" + "\n".join(
+                f"- {a.plan.recipe_name}: {'; '.join(a.verdict.issues)}" for a in earlier)
         result = await Runner.run(self.verifier, prompt, hooks=self.hooks)
         return result.final_output_as(Verdict)
 
@@ -148,6 +152,10 @@ def format_recipe_reply(attempts: list[Attempt]) -> str:
         return plan.note or "I couldn't find a recipe you can make with what's in the pantry."
 
     lines = [f"**{plan.recipe_name}** ({plan.servings} servings)", "", "Ingredients:"]
+    first = attempts[0]
+    if final.verdict and final.verdict.passed and first.plan.recipe_name != plan.recipe_name:
+        lines = [f"I couldn't use {first.plan.recipe_name}: "
+                 f"{'; '.join(first.verdict.issues)}. Here's an alternative.", ""] + lines
     lines += [f"- {i.item}: {i.quantity:g} {i.unit}" for i in plan.ingredients]
     lines += ["", "Steps:"]
     lines += [f"{n}. {step}" for n, step in enumerate(plan.steps, 1)]
