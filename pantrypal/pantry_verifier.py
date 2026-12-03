@@ -28,7 +28,7 @@ def check_recipe(recipe_name: str, servings: int, ingredients: list[Ingredient])
     - pantry_problems: missing items, wrong units, not enough on hand;
     - portion_problems: amounts that do not match the recipe book scaled to servings;
     - preference_problems: the recipe contains something the user avoids.
-    Water, salt and black pepper are assumed staples and are skipped.
+    Water, salt, pepper and cooking oil are assumed staples and are skipped.
 
     Args:
         recipe_name: The recipe's name, exactly as the planner gave it.

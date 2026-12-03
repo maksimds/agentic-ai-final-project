@@ -44,8 +44,7 @@ def get_recipes(servings: int = 2) -> str:
     """
     return json.dumps({
         "recipes": [
-            {"name": r["name"], "servings": r["servings"], "minutes": r["minutes"],
-             "contains": r["contains"]}
+            {"name": r["name"], "servings": r["servings"], "contains": r["contains"]}
             for r in recipe_book.list_recipes()
         ],
         "cookable_now": recipe_book.cookable_recipes(servings),
@@ -99,8 +98,10 @@ Your job:
 - Always call get_preferences and get_recipes first, then scale_portions for the recipe
   you pick. Copy the
   scaled ingredients and steps exactly; never invent ingredients or amounts.
-- Prefer recipes listed under cookable_now. Never pick a recipe whose "contains" tags
-  include anything in the user's avoid list.
+- If the user asks for a specific recipe, draft that one first, even if it is not under
+  cookable_now; the Pantry Verifier will check it. Otherwise prefer recipes listed under
+  cookable_now. Never pick a recipe whose "contains" tags include anything in the user's
+  avoid list.
 - When the user states a lasting preference ("I'm vegetarian", "no dairy for me"),
   call save_preference so it is remembered next time, then plan with it.
 - If you are given verifier feedback, fix every issue it lists (pick a different recipe

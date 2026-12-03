@@ -35,12 +35,12 @@ def temp_pantry(tmp_path, monkeypatch):
 
 def test_read_pantry_reports_days_since_purchase():
     items = pantry_store.read_pantry()["items"]
-    assert items["milk"]["days_since_purchase"] == 6
+    assert items["bread"]["days_since_purchase"] == 7
 
 
 def test_add_existing_item():
-    out = pantry_store.update_item("Eggs", 12)
-    assert out == {"item": "eggs", "action": "added", "before": 9, "after": 21}
+    out = pantry_store.update_item("Onion", 2)
+    assert out == {"item": "onion", "action": "added", "before": 3, "after": 5}
 
 
 def test_new_item_needs_unit():
@@ -55,8 +55,8 @@ def test_cannot_remove_more_than_on_hand():
 
 
 def test_using_everything_removes_item():
-    pantry_store.update_item("garlic", -1)
-    assert "garlic" not in pantry_store.read_pantry()["items"]
+    pantry_store.update_item("jelly", -18)
+    assert "jelly" not in pantry_store.read_pantry()["items"]
 
 
 def test_unit_mismatch_rejected():
@@ -66,20 +66,20 @@ def test_unit_mismatch_rejected():
 
 def test_check_restock_finds_low_and_old_items():
     needs = {e["item"] for e in pantry_store.check_restock()["needs_restock"]}
-    # milk: at restock level and 6 days old; butter: 1 stick (restock at 1)
-    assert needs == {"milk", "butter"}
+    # bread: 7 days old (lasts 7); butter: 1 stick (restock at 1)
+    assert needs == {"bread", "butter"}
 
 
 def test_grocery_list_adds_extras_without_duplicates():
-    out = pantry_store.build_grocery_list(["Bread", "milk"])
+    out = pantry_store.build_grocery_list(["Tortillas", "bread"])
     names = [e["item"] for e in out["grocery_list"]]
-    assert names == ["bread", "butter", "milk"]
+    assert names == ["bread", "butter", "tortillas"]
 
 
 # ---------- approval guardrail through the SDK ----------
 
 class ScriptedModel(Model):
-    """Stands in for Azure: first asks to add 2 gallons of milk, then replies."""
+    """Stands in for Azure: first asks to add 8 tortillas, then replies."""
 
     def __init__(self):
         self.calls = 0
@@ -89,7 +89,7 @@ class ScriptedModel(Model):
         if self.calls == 1:
             out = [ResponseFunctionToolCall(
                 type="function_call", call_id="call_1", name="update_pantry",
-                arguments=json.dumps({"item": "milk", "change": 2}),
+                arguments=json.dumps({"item": "tortillas", "change": 8, "unit": "count"}),
             )]
         else:
             out = [ResponseOutputMessage(
@@ -102,21 +102,21 @@ class ScriptedModel(Model):
         raise NotImplementedError
 
 
-def _milk():
-    return pantry_store.read_pantry()["items"]["milk"]["quantity"]
+def _tortillas():
+    return pantry_store.read_pantry()["items"].get("tortillas", {}).get("quantity", 0)
 
 
 def test_update_blocked_when_user_rejects():
     agent = build_pantry_keeper(ScriptedModel())
     asked = []
-    reply, _ = asyncio.run(run_turn(agent, [], "I bought 2 gallons of milk",
+    reply, _ = asyncio.run(run_turn(agent, [], "I bought 8 tortillas",
                                     approve=lambda n, a: asked.append((n, a)) or False))
-    assert asked == [("update_pantry", {"item": "milk", "change": 2})]
-    assert _milk() == 0.25  # unchanged
+    assert asked == [("update_pantry", {"item": "tortillas", "change": 8, "unit": "count"})]
+    assert _tortillas() == 0  # unchanged
     assert reply == "Done."
 
 
 def test_update_applied_when_user_approves():
     agent = build_pantry_keeper(ScriptedModel())
-    asyncio.run(run_turn(agent, [], "I bought 2 gallons of milk", approve=lambda n, a: True))
-    assert _milk() == 2.25
+    asyncio.run(run_turn(agent, [], "I bought 8 tortillas", approve=lambda n, a: True))
+    assert _tortillas() == 8

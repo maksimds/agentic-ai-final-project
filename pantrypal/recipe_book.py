@@ -1,9 +1,9 @@
 """Recipe book and deterministic recipe checks. Plain Python, no LLM involved.
 
-The recipes in data/recipes.json are transcribed from notes/notes.pdf, which
+The recipes in data/recipes.json are listed in notes/notes.md, which
 are the only recipes the Recipe Planner may use. The checks here back the
 Recipe Planner's scale_portions tool and the Pantry Verifier's
-check_ingredients tool, so "is this in the pantry?" is answered by code,
+check_recipe tool, so "is this in the pantry?" is answered by code,
 not by the model's memory.
 """
 
@@ -24,7 +24,7 @@ def _book() -> dict:
 
 
 def staples() -> list[str]:
-    """Ingredients assumed on hand and not tracked in the pantry (water, salt, pepper)."""
+    """Ingredients assumed on hand and not tracked in the pantry (see data/recipes.json)."""
     return _book()["staples"]
 
 

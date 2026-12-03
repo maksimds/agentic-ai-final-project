@@ -80,15 +80,15 @@ def test_coordinator_answers_out_of_scope_itself():
 def test_pantry_route_keeps_approval_guardrail():
     model = ScriptedModel(
         call("transfer_to_pantry_keeper"),          # coordinator routes
-        call("update_pantry", item="milk", change=2),  # keeper tries to change data
-        say("OK, I left the milk as is."),
+        call("update_pantry", item="tortillas", change=8, unit="count"),  # keeper tries to change data
+        say("OK, I didn't add them."),
     )
     asked = []
     app = PantryPal(model, approve=lambda n, a: asked.append(n) or False)
-    turn = run(app, "I bought 2 gallons of milk")
+    turn = run(app, "I bought 8 tortillas")
     assert turn.route == "pantry"
     assert asked == ["update_pantry"]
-    assert pantry_store.read_pantry()["items"]["milk"]["quantity"] == 0.25  # unchanged
+    assert "tortillas" not in pantry_store.read_pantry()["items"]  # unchanged
 
 
 def test_history_carries_across_turns():
@@ -104,29 +104,29 @@ def test_history_carries_across_turns():
 def test_failed_recipe_is_revised_until_it_passes():
     model = ScriptedModel(
         call("transfer_to_recipe_planner"),
-        say(plan("Chicken Noodle Soup")),           # draft 1: needs carrots, celery...
-        say(verdict(False, "carrots: not in the pantry")),
-        say(plan("Garlic Butter Chicken and Rice")),  # draft 2
+        say(plan("Chicken Quesadillas")),               # draft 1: needs tortillas
+        say(verdict(False, "tortillas: not in the pantry")),
+        say(plan("Peanut Butter and Jelly Sandwich")),  # draft 2
         say(verdict(True)),
     )
     app = PantryPal(model)
-    turn = run(app, "What can I make for dinner?")
+    turn = run(app, "What can I make for lunch?")
     assert turn.route == "recipe"
     assert [a.plan.recipe_name for a in turn.attempts] == [
-        "Chicken Noodle Soup", "Garlic Butter Chicken and Rice"]
+        "Chicken Quesadillas", "Peanut Butter and Jelly Sandwich"]
     assert [a.verdict.passed for a in turn.attempts] == [False, True]
-    assert turn.reply.startswith("**Garlic Butter Chicken and Rice**")
+    assert turn.reply.startswith("**Peanut Butter and Jelly Sandwich**")
     assert "Heads up" not in turn.reply
     # only the final answer goes into shared history, not drafts or verdicts
     assert app.history[-1] == {"role": "assistant", "content": turn.reply}
 
 
 def test_revisions_are_capped():
-    bad = [say(plan("Chicken Noodle Soup")), say(verdict(False, "carrots: not in the pantry"))]
+    bad = [say(plan("Chicken Quesadillas")), say(verdict(False, "tortillas: not in the pantry"))]
     model = ScriptedModel(call("transfer_to_recipe_planner"), *bad * (MAX_REVISIONS + 1))
-    turn = run(PantryPal(model), "Make me soup")
+    turn = run(PantryPal(model), "Make me quesadillas")
     assert len(turn.attempts) == MAX_REVISIONS + 1
-    assert "Heads up" in turn.reply and "carrots" in turn.reply
+    assert "Heads up" in turn.reply and "tortillas" in turn.reply
     assert model.turns == []  # no extra model calls past the cap
 
 
@@ -142,23 +142,24 @@ def test_no_recipe_skips_verifier():
 # ---------- deterministic recipe checks ----------
 
 def test_scale_recipe_multiplies_amounts():
-    eggs = recipe_book.scale_recipe("Cheesy Scrambled Eggs", 4)["ingredients"][0]
-    assert eggs == {"item": "eggs", "quantity": 8, "unit": "count"}
+    bread = recipe_book.scale_recipe("Peanut Butter and Jelly Sandwich", 4)["ingredients"][0]
+    assert bread == {"item": "bread", "quantity": 8, "unit": "slice"}
 
 
 def test_check_against_pantry_reports_problems():
-    soup = recipe_book.scale_recipe("Chicken Noodle Soup", 2)["ingredients"]
-    problems = recipe_book.check_against_pantry(soup)["problems"]
-    assert "carrots: not in the pantry" in problems
+    quesadillas = recipe_book.scale_recipe("Chicken Quesadillas", 2)["ingredients"]
+    problems = recipe_book.check_against_pantry(quesadillas)["problems"]
+    assert problems == ["tortillas: not in the pantry"]
     assert recipe_book.check_against_pantry(
-        recipe_book.scale_recipe("Garlic Butter Chicken and Rice", 2)["ingredients"]
+        recipe_book.scale_recipe("Peanut Butter and Jelly Sandwich", 2)["ingredients"]
     )["all_available"]
 
 
 def test_cookable_recipes_with_demo_pantry():
+    assert recipe_book.cookable_recipes(2) == ["Peanut Butter and Jelly Sandwich"]
+    pantry_store.update_item("tortillas", 8, unit="count")
     assert recipe_book.cookable_recipes(2) == [
-        "Cheesy Scrambled Eggs", "Garlic Butter Chicken and Rice",
-        "Cheesy Baked Chicken with Tomato Sauce", "Creamy Cheddar Rice"]
+        "Chicken Quesadillas", "Peanut Butter and Jelly Sandwich"]
 
 
 def test_offline_demo_runs_end_to_end(capsys):
@@ -166,7 +167,7 @@ def test_offline_demo_runs_end_to_end(capsys):
     asyncio.run(demo_offline.main())
     out = capsys.readouterr().out
     assert "[handoff] Kitchen Coordinator -> Recipe Planner" in out
-    assert "spaghetti noodles: not in the pantry" in out
+    assert "tortillas: not in the pantry" in out
     assert "plan says 5" in out
     assert "Approve this change? (y/n): n" in out
     assert "user avoids dairy" in out

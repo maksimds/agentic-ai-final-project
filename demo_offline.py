@@ -122,46 +122,42 @@ async def main() -> None:
     pantry_store.reset_pantry()
     preferences.reset_preferences()
 
-    spaghetti = plan("Chicken Spaghetti")                 # demo pantry has sauce but no noodles
-    chicken_rice = plan("Garlic Butter Chicken and Rice")
-    greedy = plan("Garlic Butter Chicken and Rice", chicken_breast=5)  # all 5 lb for 2 people
-    cheddar_rice = plan("Creamy Cheddar Rice")
+    quesadillas = plan("Chicken Quesadillas")             # demo pantry has no tortillas
+    pbj = plan("Peanut Butter and Jelly Sandwich")
+    greedy = plan("Chicken Quesadillas", chicken_breast=5)  # all 5 lb for 2 people
 
     model = ScriptedModel(
         # Turn 1: recipe route, verifier catches a missing ingredient, planner revises
-        call("transfer_to_recipe_planner"), *planner_turns(spaghetti),
-        *verifier_turns(spaghetti),
-        *planner_turns(chicken_rice),
-        *verifier_turns(chicken_rice),
+        call("transfer_to_recipe_planner"), *planner_turns(quesadillas),
+        *verifier_turns(quesadillas),
+        *planner_turns(pbj),
+        *verifier_turns(pbj),
         # Turn 2: pantry route, approval guardrail, user says no
         call("transfer_to_pantry_keeper"),
-        call("update_pantry", item="milk", change=2),
-        say("No problem, I left the milk at 0.25 gallon."),
+        call("update_pantry", item="tortillas", change=8, unit="count"),
+        say("No problem, I didn't add the tortillas."),
         # Turn 3: follow-up that only makes sense with conversation memory; user says yes
         call("transfer_to_pantry_keeper"),
-        call("update_pantry", item="milk", change=2),
-        say("Done. Milk went from 0.25 to 2.25 gallons."),
+        call("update_pantry", item="tortillas", change=8, unit="count"),
+        say("Done. You now have 8 tortillas."),
         # Turn 4: portion guardrail, planner over-uses the chicken, verifier rejects
         call("transfer_to_recipe_planner"), *planner_turns(greedy),
         *verifier_turns(greedy),
-        *planner_turns(chicken_rice),
-        *verifier_turns(chicken_rice),
+        *planner_turns(quesadillas),
+        *verifier_turns(quesadillas),
         # Turn 5: user states a lasting preference; planner saves it
         call("transfer_to_recipe_planner"),
         call("save_preference", avoid=["dairy"], note="Avoids dairy."),
-        call("get_recipes", servings=2),
-        say(json.dumps({"recipe_name": "", "servings": 2, "ingredients": [], "steps": [],
-                        "note": "Saved: you avoid dairy. Every dairy-free recipe in the book "
-                        "needs something you're out of (spaghetti noodles, or egg noodles, "
-                        "carrots, celery and broth)."})),
+        *planner_turns(pbj),
+        *verifier_turns(pbj),
     )
 
     banner("SESSION 1   (scripted model, real agents, tools, files and checks)")
     app = PantryPal(model, approve=scripted_answers(False, True), hooks=TraceHooks())
-    await turn(app, "What can I make for dinner tonight? Chicken spaghetti for 2 sounds good.")
-    await turn(app, "I bought 2 gallons of milk")
-    await turn(app, "Sorry, I did buy it. Go ahead and add that milk.")
-    await turn(app, "Give me something hearty with chicken for 2")
+    await turn(app, "Can I make chicken quesadillas for 2?")
+    await turn(app, "I bought 8 tortillas")
+    await turn(app, "Sorry, I did buy them. Go ahead and add those tortillas.")
+    await turn(app, "Great, now the quesadillas for 2")
     await turn(app, "By the way, I don't eat dairy. Please remember that.")
     print(f"\n  [memory] session history holds {len(app.history)} items; "
           f"user turns: {sum(1 for m in app.history if m.get('role') == 'user')}")
@@ -170,18 +166,18 @@ async def main() -> None:
 
     banner("SESSION 2   (new PantryPal object: empty chat history, same files on disk)")
     model2 = ScriptedModel(
-        call("transfer_to_recipe_planner"), *planner_turns(cheddar_rice),
-        *verifier_turns(cheddar_rice),
-        say(json.dumps({"recipe_name": "", "servings": 2, "ingredients": [], "steps": [],
-                        "note": "You avoid dairy, and every dairy-free recipe needs something "
-                                "you're out of. Want a grocery list for Chicken Spaghetti?"})),
+        # the scripted planner drafts the dairy recipe so the code check can reject it
+        call("transfer_to_recipe_planner"), *planner_turns(quesadillas),
+        *verifier_turns(quesadillas),
+        *planner_turns(pbj),
+        *verifier_turns(pbj),
     )
     app2 = PantryPal(model2, approve=scripted_answers(), hooks=TraceHooks())
     print(f"  [memory] chat history at start: {len(app2.history)} items")
     print(f"  [memory] preferences loaded from disk: {preferences.load_preferences()}")
-    print(f"  [memory] milk on hand (persisted from session 1): "
-          f"{pantry_store.read_pantry()['items']['milk']['quantity']} gallon")
-    await turn(app2, "Something with rice?")
+    print(f"  [memory] tortillas on hand (persisted from session 1): "
+          f"{pantry_store.read_pantry()['items']['tortillas']['quantity']}")
+    await turn(app2, "Quesadillas again?")
 
 
 if __name__ == "__main__":
