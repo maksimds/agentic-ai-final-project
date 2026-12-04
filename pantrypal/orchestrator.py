@@ -64,7 +64,7 @@ class PantryPal:
         self.coordinator = build_kitchen_coordinator(
             model, self.pantry_keeper, self.recipe_planner)
         self.approve = approve
-        self.hooks = hooks  # e.g. trace.TraceHooks to print agents, handoffs and tool calls
+        self.hooks = hooks  # e.g. steps.StepPrinter to print agents, handoffs and tool calls
         self.history: list = []
 
     def _note(self, text: str) -> None:

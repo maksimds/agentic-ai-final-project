@@ -1,6 +1,10 @@
-"""Prints which agent is running, every handoff, and every tool call, so a run
-shows how control moves between agents. Used by `run_pantrypal.py --trace`
-and `demo_offline.py`."""
+"""Prints which agent is running, every handoff, and every tool call to the
+terminal, so a run shows how control moves between agents. Used by
+`run_pantrypal.py --steps` and `demo_offline.py`.
+
+This is a plain print-to-console hook (agents.RunHooks). It is not tracing or
+observability: nothing is sent anywhere, and SDK tracing stays disabled in
+config.py."""
 
 from __future__ import annotations
 
@@ -12,7 +16,7 @@ def _short(text: object, limit: int = 160) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
-class TraceHooks(RunHooks):
+class StepPrinter(RunHooks):
     def __init__(self, printer=print):
         self.print = printer
 

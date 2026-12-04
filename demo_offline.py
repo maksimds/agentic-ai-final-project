@@ -9,7 +9,7 @@ approval pause, the tools, the pantry and preference files, and the verifier's
 code checks. Verifier verdicts are built from the real check_recipe output.
 
 The run uses a temporary pantry and preference file, so your data is untouched.
-For the same flow against Azure, run:  python run_pantrypal.py --reset --trace
+For the same flow against Azure, run:  python run_pantrypal.py --reset --steps
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ os.environ["PANTRY_TODAY"] = "2026-11-03"
 
 from pantrypal import pantry_store, preferences, recipe_book  # noqa: E402
 from pantrypal.orchestrator import PantryPal  # noqa: E402
-from pantrypal.trace import TraceHooks  # noqa: E402
+from pantrypal.steps import StepPrinter  # noqa: E402
 
 _ids = iter(range(1, 10_000))
 
@@ -153,7 +153,7 @@ async def main() -> None:
     )
 
     banner("SESSION 1   (scripted model, real agents, tools, files and checks)")
-    app = PantryPal(model, approve=scripted_answers(False, True), hooks=TraceHooks())
+    app = PantryPal(model, approve=scripted_answers(False, True), hooks=StepPrinter())
     await turn(app, "Can I make chicken quesadillas for 2?")
     await turn(app, "I bought 8 tortillas")
     await turn(app, "Sorry, I did buy them. Go ahead and add those tortillas.")
@@ -172,7 +172,7 @@ async def main() -> None:
         *planner_turns(pbj),
         *verifier_turns(pbj),
     )
-    app2 = PantryPal(model2, approve=scripted_answers(), hooks=TraceHooks())
+    app2 = PantryPal(model2, approve=scripted_answers(), hooks=StepPrinter())
     print(f"  [memory] chat history at start: {len(app2.history)} items")
     print(f"  [memory] preferences loaded from disk: {preferences.load_preferences()}")
     print(f"  [memory] tortillas on hand (persisted from session 1): "

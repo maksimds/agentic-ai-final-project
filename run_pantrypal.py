@@ -3,7 +3,7 @@
     python run_pantrypal.py                         # interactive chat
     python run_pantrypal.py "what can I cook?"      # one question, then exit
     python run_pantrypal.py --reset                 # restore the demo pantry, clear preferences
-    python run_pantrypal.py --trace                 # show agents, handoffs, tool calls and verdicts
+    python run_pantrypal.py --steps                 # show agents, handoffs, tool calls and verdicts
 """
 
 from __future__ import annotations
@@ -14,11 +14,11 @@ import sys
 from pantrypal import pantry_store, preferences
 from pantrypal.config import close_clients, get_model
 from pantrypal.orchestrator import PantryPal, TurnResult
-from pantrypal.trace import TraceHooks
+from pantrypal.steps import StepPrinter
 
 
-def show(turn: TurnResult, trace: bool) -> None:
-    if trace:
+def show(turn: TurnResult, steps: bool) -> None:
+    if steps:
         print(f"\n  [route] {turn.route}")
         for n, attempt in enumerate(turn.attempts, 1):
             v = attempt.verdict
@@ -34,19 +34,19 @@ async def main(args: list[str]) -> None:
         pantry_store.reset_pantry()
         preferences.reset_preferences()
         print("Pantry and dietary preferences reset to demo data.")
-    trace = "--trace" in args
-    args = [a for a in args if a not in {"--reset", "--trace"}]
+    steps = "--steps" in args
+    args = [a for a in args if a not in {"--reset", "--steps"}]
 
-    app = PantryPal(get_model(), hooks=TraceHooks() if trace else None)
+    app = PantryPal(get_model(), hooks=StepPrinter() if steps else None)
     try:
-        await chat(app, args, trace)
+        await chat(app, args, steps)
     finally:
         await close_clients()
 
 
-async def chat(app: PantryPal, args: list[str], trace: bool) -> None:
+async def chat(app: PantryPal, args: list[str], steps: bool) -> None:
     if args:
-        show(await app.handle(" ".join(args)), trace)
+        show(await app.handle(" ".join(args)), steps)
         return
 
     print("PantryPal ready. Type 'quit' to exit.")
@@ -60,7 +60,7 @@ async def chat(app: PantryPal, args: list[str], trace: bool) -> None:
         if not message:
             continue
         try:
-            show(await app.handle(message), trace)
+            show(await app.handle(message), steps)
         except Exception as err:  # show failures instead of inventing an answer
             print(f"\n[error] {type(err).__name__}: {err}")
 
