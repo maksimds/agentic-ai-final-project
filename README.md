@@ -4,6 +4,8 @@ A multi-agent pantry assistant built with the OpenAI Agents SDK on Azure OpenAI 
 It tracks what is in your kitchen, builds grocery lists, and suggests recipes that
 only use what you have.
 
+**Team:** Sam Anderson, Cooper Orlowski, Denis Maksimov
+
 ## Agents
 
 | Agent | Role | Status |
@@ -26,6 +28,9 @@ cp .env.example .env             # then fill in your Azure / APIM values
 
 `.env` is in `.gitignore`. Never commit keys. No native OpenAI key is used anywhere.
 
+Set `AZURE_OPENAI_DEPLOYMENT` to a deployment your own subscription key is allowed to use
+(a `403 DeploymentNotAllowed` error means it isn't). Set `PANTRY_TODAY=2026-11-03` for the demo.
+
 ## Reproducible demo without Azure
 
 ```bash
@@ -45,6 +50,18 @@ python run_pantrypal.py --reset --trace              # interactive; prints agent
 python run_pantrypal.py "What can I make for dinner?"
 ```
 
+### Live demo story
+
+| Say | Expected |
+|---|---|
+| `Can I make chicken quesadillas for 2?` | Rejected (no tortillas); offers PB&J and explains why |
+| `I bought 8 tortillas`, then `y` | Tortillas added after approval |
+| `Great, now the quesadillas for 2` | Passes |
+| `I'm allergic to peanuts. Please remember that.` | Preference saved |
+| `Can I have a peanut butter and jelly sandwich for 2?` | PB&J is not served |
+
+Live model replies can vary between runs.
+
 How a turn flows (`pantrypal/orchestrator.py`):
 
 1. **Routing.** The Kitchen Coordinator hands off to the Pantry Keeper or the Recipe Planner,
@@ -54,11 +71,14 @@ How a turn flows (`pantrypal/orchestrator.py`):
 3. **Evaluator-optimizer.** When the Recipe Planner answers, code (not a prompt) sends its
    structured `RecipePlan` to the Pantry Verifier. A fail sends the issues back to the planner,
    at most `MAX_REVISIONS = 2` times. Only the final answer is kept in the chat history.
+   The Verifier also sees earlier rejected drafts, so it accepts a substitute dish, and the
+   reply explains the swap.
 
 ## Guardrails and memory
 
 | Guardrail | Failure it catches | Where |
 |---|---|---|
+| Input guardrail | Instruction override, skip-approval or overly long messages | `input_guard.py`, on the Coordinator |
 | Human approval | Inventory changed without the user saying yes | `update_pantry` has `needs_approval=True`; `runner.run_with_approvals` |
 | Pantry check | Recipe uses an ingredient that is missing or short | `recipe_book.check_against_pantry` |
 | Portion check | Amounts that don't match the recipe book scaled to servings (e.g. 5 lb chicken for 2) | `recipe_book.check_portions` |
@@ -73,7 +93,7 @@ The three recipe checks run in code through the verifier's `check_recipe` tool.
 | Pantry (`data/pantry.json`) | Shared by all agents; only the Pantry Keeper writes | Yes |
 | Dietary preferences (`data/preferences.json`) | Recipe Planner reads/writes; Verifier reads via `check_recipe` | Yes, until changed |
 
-Recipes come from `data/recipes.json`, transcribed from `notes/notes.pdf`. The "is it in the
+Recipes come from `data/recipes.json`, also listed in `notes/notes.md`. The "is it in the
 pantry?" check (`recipe_book.check_against_pantry`) is plain code the verifier calls as a tool.
 
 ## Run the Pantry Keeper on its own
@@ -88,11 +108,11 @@ python run_pantry_keeper.py                          # interactive chat (memory 
 
 | Input | Expected behavior |
 |---|---|
-| `What's in my pantry?` | Calls `read_pantry`, lists all 9 demo items with quantities |
-| `What's running low?` | Calls `check_restock`; flags milk (low and 6+ days old) and butter |
-| `Make me a grocery list and add bread` | Calls `build_grocery_list`; returns bread, butter, milk |
-| `I bought a dozen eggs` | Calls `update_pantry`; the program pauses and asks `Approve this change? (y/n)`. Answer `n` and the pantry is unchanged; answer `y` and eggs go from 9 to 21 |
-| `I used 3 onions`, then `how many onions are left?` | Shows memory across turns within a session |
+| `What's in my pantry?` | Calls `read_pantry`, lists all 7 demo items with quantities |
+| `What's running low?` | Calls `check_restock`; flags bread (7 days old) and butter (low) |
+| `Make me a grocery list and add jelly` | Calls `build_grocery_list`; returns bread, butter, jelly |
+| `I bought 8 tortillas` | Calls `update_pantry`; the program pauses and asks `Approve this change? (y/n)`. Answer `n` and the pantry is unchanged; answer `y` and tortillas go from 0 to 8 |
+| `I used 1 onion`, then `how many onions are left?` | Shows memory across turns within a session |
 | `What's the capital of France?` | Declines; outside its scope |
 
 Results depend on today's date (shelf-life checks). Set `PANTRY_TODAY=2026-11-03` in `.env` to reproduce the table above exactly.
@@ -121,8 +141,9 @@ pantrypal/
   kitchen_coordinator.py  Kitchen Coordinator agent (router, handoffs only)
   orchestrator.py    PantryPal class: routing -> approvals -> verify/revise loop
   runner.py          runs an agent and pauses for human approval
+  input_guard.py     input guardrail that runs before any model
 data/pantry_seed.json  demo pantry
-data/recipes.json      recipe book (from notes/notes.pdf)
+data/recipes.json      recipe book (listed in notes/notes.md)
 run_pantrypal.py       full-system command-line entry point
 run_pantry_keeper.py   Pantry Keeper-only entry point
 demo_offline.py        reproducible scripted run, no Azure needed
