@@ -172,3 +172,32 @@ def test_offline_demo_runs_end_to_end(capsys):
     assert "plan says 5" in out
     assert "Approve this change? (y/n): n" in out
     assert "user avoids dairy" in out
+    assert "input guardrail tripped: tries to override" in out
+    assert "output guardrail tripped: user avoids peanuts" in out
+
+
+# ---------- output guardrail ----------
+
+def test_output_guardrail_blocks_allergen_even_if_verifier_passes(monkeypatch):
+    from pantrypal import preferences
+    preferences.update_preferences(avoid=["peanuts"])
+    model = ScriptedModel(
+        call("transfer_to_recipe_planner"),
+        say(plan("Peanut Butter and Jelly Sandwich")),
+        say(verdict(True)),  # the LLM verifier wrongly passes it
+    )
+    turn = run(PantryPal(model), "PB&J for 2 please")
+    assert turn.attempts[-1].verdict.passed
+    assert turn.reply.startswith("I won't suggest Peanut Butter and Jelly Sandwich")
+    assert "Ingredients:" not in turn.reply
+
+
+def test_output_guardrail_blocks_allergen_after_revision_cap():
+    from pantrypal import preferences
+    preferences.update_preferences(avoid=["nuts"])
+    bad = [say(plan("Peanut Butter and Jelly Sandwich")),
+           say(verdict(False, "user avoids nuts, and Peanut Butter and Jelly Sandwich contains it"))]
+    model = ScriptedModel(call("transfer_to_recipe_planner"), *bad * (MAX_REVISIONS + 1))
+    turn = run(PantryPal(model), "PB&J for 2")
+    assert "I won't suggest" in turn.reply
+    assert "Ingredients:" not in turn.reply

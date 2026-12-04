@@ -15,6 +15,11 @@ Each user turn goes through three stages, one per design pattern:
    On a fail, the verifier's issues go back to the planner for a revision.
    At most MAX_REVISIONS revisions, as the proposal specifies.
 
+4. Output guardrail. Before a recipe reaches the user, plain code re-runs the
+   preference check on the final plan. A recipe that contains something the
+   user avoids (an allergy) is never shown, even if the LLM verifier passed it
+   by mistake or the revision cap was hit.
+
 Every turn starts at the Coordinator again, so a follow-up about recipes after
 a pantry question is routed fresh.
 """
@@ -26,6 +31,7 @@ from typing import Callable
 
 from agents import Agent, InputGuardrailTripwireTriggered, RunHooks, Runner
 
+from . import recipe_book
 from .kitchen_coordinator import build_kitchen_coordinator
 from .pantry_keeper import build_pantry_keeper
 from .pantry_verifier import Verdict, build_pantry_verifier
@@ -90,7 +96,12 @@ class PantryPal:
             return TurnResult(reply=str(result.final_output), route=route)
 
         attempts = await self._verify_loop(user_message, result.final_output_as(RecipePlan))
-        reply = format_recipe_reply(attempts)
+        blocked = avoided_in(attempts[-1].plan)
+        if blocked:
+            self._note("output guardrail tripped: " + "; ".join(blocked))
+            reply = blocked_recipe_reply(attempts[-1].plan, blocked)
+        else:
+            reply = format_recipe_reply(attempts)
         # Keep only the final, user-facing answer in the shared history, not the
         # intermediate drafts and verdicts.
         self.history = self.history + [user_item, {"role": "assistant", "content": reply}]
@@ -143,6 +154,21 @@ class PantryPal:
                   + "\n\nReturn a corrected recipe that fixes every issue.")
         result = await run_with_approvals(self.recipe_planner, prompt, self.approve, self.hooks)
         return result.final_output_as(RecipePlan)
+
+
+def avoided_in(plan: RecipePlan) -> list[str]:
+    """Output guardrail: the final recipe's conflicts with the user's saved
+    avoid list, from the same code check the verifier's tool uses."""
+    if not plan.recipe_name:
+        return []
+    return recipe_book.check_preferences(plan.recipe_name,
+                                         [i.model_dump() for i in plan.ingredients])
+
+
+def blocked_recipe_reply(plan: RecipePlan, problems: list[str]) -> str:
+    return (f"I won't suggest {plan.recipe_name}: " + "; ".join(problems) + ". "
+            "I couldn't find another recipe in the book that fits, so I'm not showing one. "
+            "Want a grocery list for something else instead?")
 
 
 def format_recipe_reply(attempts: list[Attempt]) -> str:
