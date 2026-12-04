@@ -55,6 +55,13 @@ def _key(name: str) -> str:
     return name.strip().lower()
 
 
+def _same_unit(a: str, b: str) -> bool:
+    """Treat "gallons" and "gallon", "lbs" and "lb", "Jars" and "jar" as the same unit.
+    The model often writes the plural form."""
+    norm = lambda u: u.strip().lower().rstrip("s") or u.strip().lower()
+    return norm(a) == norm(b)
+
+
 def read_pantry() -> dict:
     """Return every item with quantity, unit, purchase date and days since purchase."""
     pantry = load_pantry()
@@ -94,7 +101,7 @@ def update_item(name: str, change: float, unit: str | None = None,
             "purchased": _today().isoformat(),
             "restock_at": restock_at if restock_at is not None else 1,
         }
-    elif unit and unit != items[key]["unit"]:
+    elif unit and not _same_unit(unit, items[key]["unit"]):
         raise ValueError(
             f"'{key}' is tracked in {items[key]['unit']}, not {unit}. Convert the amount first."
         )

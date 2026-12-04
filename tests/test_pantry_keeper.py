@@ -59,6 +59,13 @@ def test_using_everything_removes_item():
     assert "jelly" not in pantry_store.read_pantry()["items"]
 
 
+def test_plural_unit_accepted():
+    # seen in a live run: the model sent a plural unit ("gallons" vs "gallon")
+    out = pantry_store.update_item("bread", 2, "slices")
+    assert out["after"] == 18
+    assert pantry_store.read_pantry()["items"]["bread"]["unit"] == "slice"
+
+
 def test_unit_mismatch_rejected():
     with pytest.raises(ValueError, match="tracked in lb"):
         pantry_store.update_item("chicken breast", 16, unit="oz")
